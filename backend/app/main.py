@@ -1,4 +1,5 @@
 import os
+import json
 import hmac
 from pathlib import Path
 from uuid import uuid4
@@ -23,6 +24,8 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
 ALLOWED_TYPES = {"image/jpeg": ("JPEG", ".jpg"), "image/png": ("PNG", ".png"), "image/webp": ("WEBP", ".webp")}
+RWANDA_ADMIN_DIVISIONS = json.loads((Path(__file__).resolve().parent / "data" / "rwanda_admin_divisions.json").read_text(encoding="utf-8"))
+RWANDA_DISTRICT_TO_PROVINCE = {district: province["name"] for province in RWANDA_ADMIN_DIVISIONS["provinces"] for district in province["districts"]}
 security = HTTPBearer(auto_error=False)
 
 app = FastAPI(title="AgriVision AI", description="Crop-health case management and expert-review platform. AI diagnosis is not enabled.", version="0.4.0")
@@ -302,13 +305,22 @@ def owned_farm_or_404(db: Session, farm_id: int, farmer_id: int):
         raise HTTPException(status_code=404, detail="Farm not found.")
     return farm
 
+@app.get("/api/v1/locations/rwanda", tags=["Reference data"])
+def rwanda_locations():
+    """Return the verified province and district reference list for Rwanda."""
+    return RWANDA_ADMIN_DIVISIONS
+
 @app.post("/api/v1/farms", status_code=201, tags=["Farms"])
 def create_farm(data: FarmInput, db: Session = Depends(get_db), farmer: User = Depends(require_roles("farmer"))):
     if (data.latitude is None) != (data.longitude is None):
         raise HTTPException(status_code=422, detail="Provide both latitude and longitude, or leave both empty.")
+    province = next((item["name"] for item in RWANDA_ADMIN_DIVISIONS["provinces"] if item["name"].casefold() == data.province.strip().casefold()), None)
+    district = next((name for name in RWANDA_DISTRICT_TO_PROVINCE if name.casefold() == data.district.strip().casefold()), None)
+    if province is None or district is None or RWANDA_DISTRICT_TO_PROVINCE[district] != province:
+        raise HTTPException(status_code=422, detail="Choose a valid Rwanda province and a district belonging to that province.")
     farm = Farm(
-        farmer_id=farmer.id, name=data.name.strip(), province=data.province.strip(),
-        district=data.district.strip(), sector=(data.sector or "").strip() or None,
+        farmer_id=farmer.id, name=data.name.strip(), province=province,
+        district=district, sector=(data.sector or "").strip() or None,
         cell=(data.cell or "").strip() or None, village=(data.village or "").strip() or None,
         activity_type=data.activity_type, production_type=data.production_type.strip(),
         area_hectares=data.area_hectares, latitude=data.latitude, longitude=data.longitude,
