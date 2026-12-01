@@ -1,16 +1,17 @@
-import uuid
+from test_api import client, register_and_login, auth
+from app.database import get_db
+from app.main import app
+from app.models import User
+from app.security import create_access_token, hash_password
 
 
 def _import_admin_token():
-    from app.security import create_access_token, hash_password
-    from app.models import User
-    from app.database import SessionLocal
-
-    db = SessionLocal()
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
     try:
         admin = User(
             full_name="Import Test Admin",
-            email=f"import-admin-{uuid.uuid4().hex[:10]}@example.com",
+            email="import-admin@example.com",
             password_hash=hash_password("StrongImportPass123"),
             role="admin",
         )
@@ -19,7 +20,10 @@ def _import_admin_token():
         db.refresh(admin)
         return create_access_token(admin.id, admin.role)
     finally:
-        db.close()
+        try:
+            next(db_generator)
+        except StopIteration:
+            pass
 
 
 def _import_form_data():
@@ -38,7 +42,7 @@ def test_data_import_requires_admin(client):
         "/api/v1/admin/data-imports/preview",
         headers=auth(token),
         data=_import_form_data(),
-        files={"file": ("sample.csv", b"district,crop\nMusanze,Maize\n", "text/csv")},
+        files={"file": ("sample.csv", b"district,crop\\nMusanze,Maize\\n", "text/csv")},
     )
     assert response.status_code == 403
 
@@ -49,7 +53,7 @@ def test_admin_can_preview_csv_without_saving(client):
         "/api/v1/admin/data-imports/preview",
         headers=auth(token),
         data=_import_form_data(),
-        files={"file": ("sample.csv", b"District,Crop\nMusanze,Maize\nHuye,Beans\n", "text/csv")},
+        files={"file": ("sample.csv", b"District,Crop\\nMusanze,Maize\\nHuye,Beans\\n", "text/csv")},
     )
     assert response.status_code == 200
     body = response.json()
@@ -85,7 +89,7 @@ def test_import_rejects_direct_personal_information_columns(client):
         "/api/v1/admin/data-imports/preview",
         headers=auth(token),
         data=_import_form_data(),
-        files={"file": ("sample.csv", b"district,farmer_name\nMusanze,Example Person\n", "text/csv")},
+        files={"file": ("sample.csv", b"district,farmer_name\\nMusanze,Example Person\\n", "text/csv")},
     )
     assert response.status_code == 422
     assert "personal-information" in response.json()["detail"]
@@ -97,6 +101,6 @@ def test_import_rejects_duplicate_normalized_csv_headers(client):
         "/api/v1/admin/data-imports/preview",
         headers=auth(token),
         data=_import_form_data(),
-        files={"file": ("sample.csv", b"District,district\nMusanze,Musanze\n", "text/csv")},
+        files={"file": ("sample.csv", b"District,district\\nMusanze,Musanze\\n", "text/csv")},
     )
     assert response.status_code == 422
