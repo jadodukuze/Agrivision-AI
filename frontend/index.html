@@ -111,6 +111,68 @@
             <div class="history-heading"><h3>My submitted cases</h3><button id="refreshHistory" class="secondary-button" type="button">Refresh</button></div>
             <div id="caseHistory" class="case-history" aria-live="polite"></div>
           </div>
+
+          <div class="farm-tools">
+            <p class="eyebrow">Nationwide farm records</p>
+            <h2>Register and monitor your farm</h2>
+            <p class="muted">Add a farm from any district in Rwanda. Farm risk requests are sent for expert review; this version does not generate AI risk scores.</p>
+            <form id="farmForm" class="panel">
+              <h3>Register a farm</h3>
+              <div class="form-row">
+                <div class="field"><label for="farmName">Farm name</label><input id="farmName" name="name" required minlength="2" maxlength="120"></div>
+                <div class="field"><label for="farmProvince">Province</label><select id="farmProvince" name="province" required><option value="">Choose province</option><option>City of Kigali</option><option>Northern</option><option>Southern</option><option>Eastern</option><option>Western</option></select></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="farmDistrict">District</label><input id="farmDistrict" name="district" required minlength="2" maxlength="80" placeholder="Enter district"></div>
+                <div class="field"><label for="farmSector">Sector (optional)</label><input id="farmSector" name="sector" maxlength="80"></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="farmCell">Cell (optional)</label><input id="farmCell" name="cell" maxlength="80"></div>
+                <div class="field"><label for="farmVillage">Village (optional)</label><input id="farmVillage" name="village" maxlength="80"></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="farmActivity">Agricultural activity</label><select id="farmActivity" name="activity_type" required><option value="crop">Crop farming</option><option value="livestock">Livestock farming</option><option value="mixed">Mixed farming</option></select></div>
+                <div class="field"><label for="farmProduction">Crop or livestock type</label><input id="farmProduction" name="production_type" required minlength="2" maxlength="100" placeholder="e.g. Maize, beans, dairy cattle"></div>
+              </div>
+              <div class="field"><label for="farmArea">Farm area in hectares (optional)</label><input id="farmArea" name="area_hectares" type="number" min="0.01" max="100000" step="0.01"></div>
+              <button class="submit-button" type="submit">Save farm</button>
+              <p id="farmStatus" class="status" role="status" aria-live="polite"></p>
+            </form>
+            <div class="history-panel">
+              <div class="history-heading"><h3>My farms</h3><button id="refreshFarms" class="secondary-button" type="button">Refresh farms</button></div>
+              <div id="farmList" class="case-history" aria-live="polite"></div>
+            </div>
+            <form id="observationForm" class="panel" hidden>
+              <h3>Record a farm observation</h3>
+              <p id="selectedFarmText" class="muted"></p>
+              <div class="form-row">
+                <div class="field"><label for="growthStage">Growth stage (optional)</label><input id="growthStage" name="growth_stage" maxlength="80"></div>
+                <div class="field"><label for="observedIssue">Observed issue (optional)</label><input id="observedIssue" name="observed_issue" maxlength="120" placeholder="e.g. Yellowing leaves"></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="rainfall">Rainfall (mm)</label><input id="rainfall" name="rainfall_mm" type="number" min="0" max="2000" step="0.1"></div>
+                <div class="field"><label for="temperature">Temperature (°C)</label><input id="temperature" name="temperature_c" type="number" min="-10" max="60" step="0.1"></div>
+              </div>
+              <div class="form-row">
+                <div class="field"><label for="humidity">Humidity (%)</label><input id="humidity" name="humidity_percent" type="number" min="0" max="100" step="0.1"></div>
+                <div class="field"><label for="soilPh">Soil pH</label><input id="soilPh" name="soil_ph" type="number" min="0" max="14" step="0.1"></div>
+              </div>
+              <div class="field"><label for="soilMoisture">Soil moisture (%)</label><input id="soilMoisture" name="soil_moisture_percent" type="number" min="0" max="100" step="0.1"></div>
+              <div class="field"><label for="observationNotes">Notes (optional)</label><textarea id="observationNotes" name="notes" rows="3" maxlength="3000"></textarea></div>
+              <button class="submit-button" type="submit">Save observation</button>
+              <p id="observationStatus" class="status" role="status" aria-live="polite"></p>
+            </form>
+            <form id="riskRequestForm" class="panel" hidden>
+              <h3>Request an agricultural risk assessment</h3>
+              <div class="field"><label for="riskCategory">Risk area</label><select id="riskCategory" name="risk_category" required><option value="general">General farm risk</option><option value="drought_water_stress">Drought / water stress</option><option value="excess_rainfall_flood">Excess rainfall / flooding</option><option value="pest_disease">Pests / crop disease</option><option value="soil_condition">Soil condition</option><option value="production_yield">Production / yield</option><option value="livestock_health">Livestock health</option></select></div>
+              <button class="submit-button" type="submit">Send for expert review</button>
+              <p id="riskRequestStatus" class="status" role="status" aria-live="polite"></p>
+            </form>
+            <div class="history-panel">
+              <div class="history-heading"><h3>My agricultural risk requests</h3><button id="refreshRiskHistory" class="secondary-button" type="button">Refresh requests</button></div>
+              <div id="riskHistory" class="case-history" aria-live="polite"></div>
+            </div>
+          </div>
         </section>
 
         <section id="expertWorkspace" hidden>
@@ -118,6 +180,10 @@
           <h2>Cases waiting for assessment</h2>
           <div class="history-heading"><p class="muted">Review submitted case information and record your assessment.</p><button id="refreshExpertCases" class="secondary-button" type="button">Refresh cases</button></div>
           <div id="expertCases" class="case-history" aria-live="polite"></div>
+          <div class="history-panel">
+            <div class="history-heading"><h3>Agricultural risk requests</h3><button id="refreshRiskQueue" class="secondary-button" type="button">Refresh risk queue</button></div>
+            <div id="expertRiskQueue" class="case-history" aria-live="polite"></div>
+          </div>
         </section>
 
         <section id="adminWorkspace" hidden>
