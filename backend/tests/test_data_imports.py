@@ -113,3 +113,52 @@ def test_import_rejects_duplicate_normalized_csv_headers(client):
         files={"file": ("sample.csv", b"District,district\nMusanze,Musanze\n", "text/csv")},
     )
     assert response.status_code == 422
+
+
+def test_harmonizer_maps_rwanda_district_crop_and_explicit_units():
+    from app.data_harmonization import harmonize_records
+
+    report = harmonize_records(
+        [{"district": "musanze", "crop_name": "Corn", "season_name": "Season A", "area": "2", "rain": "12", "temp": "68"}],
+        {
+            "district": "district",
+            "crop": "crop_name",
+            "season": "season_name",
+            "area": "area",
+            "area_unit": "acre",
+            "rainfall": "rain",
+            "rainfall_unit": "cm",
+            "temperature": "temp",
+            "temperature_unit": "f",
+        },
+    )
+    row = report["records"][0]
+    assert row["district"] == "Musanze"
+    assert row["province"] == "Northern Province"
+    assert row["crop"] == "maize"
+    assert row["area_value"] == pytest.approx(0.8093712844)
+    assert row["rainfall_value"] == 120
+    assert row["temperature_value"] == pytest.approx(20)
+    assert row["quality_status"] == "mapped"
+
+
+def test_harmonizer_does_not_guess_unknown_district_or_crop():
+    from app.data_harmonization import harmonize_records
+
+    report = harmonize_records(
+        [{"district_name": "Unknown Place", "crop_name": "Unknown Crop"}],
+        {"district": "district_name", "crop": "crop_name"},
+    )
+    row = report["records"][0]
+    assert row["district"] is None
+    assert row["crop"] is None
+    assert row["quality_status"] == "needs_review"
+    assert "district_unrecognized" in row["issues"]
+    assert "crop_unrecognized" in row["issues"]
+
+
+def test_harmonizer_rejects_unknown_units():
+    from app.data_harmonization import harmonize_records
+
+    with pytest.raises(ValueError):
+        harmonize_records([], {"area_unit": "hectares"})
