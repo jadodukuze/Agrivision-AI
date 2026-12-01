@@ -78,6 +78,7 @@ class FarmObservation(Base):
     observed_issue = Column(String(120), nullable=True)
     notes = Column(Text, nullable=True)
     source = Column(String(40), nullable=False, default="farmer_report")
+    farm = relationship("Farm", back_populates="observations")
 
 
 class RiskAssessment(Base):
