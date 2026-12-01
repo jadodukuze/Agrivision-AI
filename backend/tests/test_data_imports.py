@@ -1,13 +1,10 @@
-from test_api import client, register_and_login, auth
-from app.database import get_db
-from app.main import app
+from test_api import client, register_and_login, auth, TestingSessionLocal
 from app.models import User
 from app.security import create_access_token, hash_password
 
 
 def _import_admin_token():
-    db_generator = app.dependency_overrides[get_db]()
-    db = next(db_generator)
+    db = TestingSessionLocal()
     try:
         admin = User(
             full_name="Import Test Admin",
@@ -20,10 +17,7 @@ def _import_admin_token():
         db.refresh(admin)
         return create_access_token(admin.id, admin.role)
     finally:
-        try:
-            next(db_generator)
-        except StopIteration:
-            pass
+        db.close()
 
 
 def _import_form_data():
