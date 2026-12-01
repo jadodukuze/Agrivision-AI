@@ -81,8 +81,10 @@ def parse_dataset(filename: str, content: bytes) -> dict[str, Any]:
             for row in reader:
                 if len(raw_rows) >= MAX_ROWS:
                     raise DatasetImportError("A single import may contain at most 5,000 rows.")
-                if not row or all(value is None or not str(value).strip() for value in row.values()):
+                if not row or all(value is None or not str(value).strip() for key, value in row.items() if key is not None):
                     continue
+                if row.get(None):
+                    raise DatasetImportError("A CSV row contains more values than the header defines.")
                 raw_rows.append({headers[index]: _safe_value(row.get(original)) for index, original in enumerate(reader.fieldnames)})
         except csv.Error as exc:
             raise DatasetImportError("The CSV file could not be parsed.") from exc
