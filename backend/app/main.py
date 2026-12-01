@@ -381,3 +381,8 @@ def review_risk_assessment(assessment_id: int, data: RiskReviewInput, db: Sessio
     item.status = "expert_reviewed"
     db.add(review); db.commit(); db.refresh(item)
     return risk_view(item)
+
+
+# Administrator-only public agricultural dataset staging routes.
+from .data_import_routes import router as data_import_router
+app.include_router(data_import_router)
