@@ -182,3 +182,58 @@ def get_import_batch(
         "records_returned": min(len(records), 100),
         "truncated": len(records) > 100,
     }
+
+
+@router.post("/{batch_id}/harmonize-preview")
+def preview_harmonization(
+    batch_id: int,
+    district_column: str = Form(...),
+    crop_column: str = Form(...),
+    season_column: str = Form(""),
+    area_column: str = Form(""),
+    area_unit: str = Form(""),
+    rainfall_column: str = Form(""),
+    rainfall_unit: str = Form(""),
+    temperature_column: str = Form(""),
+    temperature_unit: str = Form(""),
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_import_admin),
+):
+    """Preview explicitly mapped fields; never updates the staged source batch."""
+    from .data_harmonization import harmonize_records
+
+    batch = db.query(DataImportBatch).filter(DataImportBatch.id == batch_id).first()
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Dataset import batch not found.")
+    headers = json.loads(batch.headers_json)
+    mapping = {
+        "district": district_column.strip(),
+        "crop": crop_column.strip(),
+        "season": season_column.strip() or None,
+        "area": area_column.strip() or None,
+        "area_unit": area_unit.strip().lower() or None,
+        "rainfall": rainfall_column.strip() or None,
+        "rainfall_unit": rainfall_unit.strip().lower() or None,
+        "temperature": temperature_column.strip() or None,
+        "temperature_unit": temperature_unit.strip().lower() or None,
+    }
+    for field in ("district", "crop", "season", "area", "rainfall", "temperature"):
+        column = mapping.get(field)
+        if column and column not in headers:
+            raise HTTPException(status_code=422, detail=f"Column '{column}' is not present in this dataset.")
+    for dimension in ("area", "rainfall", "temperature"):
+        if mapping.get(dimension) and not mapping.get(f"{dimension}_unit"):
+            raise HTTPException(status_code=422, detail=f"Select the source unit for {dimension}.")
+        if mapping.get(f"{dimension}_unit") and not mapping.get(dimension):
+            raise HTTPException(status_code=422, detail=f"Select a source column for {dimension}.")
+    try:
+        report = harmonize_records(json.loads(batch.records_json), mapping)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {
+        "batch_id": batch.id,
+        "source_title": batch.source_title,
+        "source_sha256": batch.file_sha256,
+        "column_mapping": mapping,
+        **report,
+    }
