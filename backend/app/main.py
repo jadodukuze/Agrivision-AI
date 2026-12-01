@@ -181,7 +181,7 @@ def create_staff(data: StaffInput, db: Session = Depends(get_db), admin: User = 
 
 @app.get("/api/v1/admin/summary", tags=["Administration"])
 def admin_summary(db: Session = Depends(get_db), admin: User = Depends(require_roles("admin"))):
-    return {"users": db.query(User).count(), "farmers": db.query(User).filter(User.role == "farmer").count(), "experts": db.query(User).filter(User.role == "expert").count(), "cases": db.query(CropCase).count(), "pending_cases": db.query(CropCase).filter(CropCase.status.in_(["submitted", "under_review"])).count()}
+    return {"users": db.query(User).count(), "farmers": db.query(User).filter(User.role == "farmer").count(), "experts": db.query(User).filter(User.role == "expert").count(), "cases": db.query(CropCase).count(), "pending_cases": db.query(CropCase).filter(CropCase.status.in_(["submitted", "under_review"])).count(), "farms": db.query(Farm).count(), "risk_requests": db.query(RiskAssessment).count(), "pending_risk_reviews": db.query(RiskAssessment).filter(RiskAssessment.status == "awaiting_expert_review").count()}
 
 @app.post("/api/v1/cases", status_code=201, tags=["Crop cases"])
 async def create_case(crop_name: str = Form(..., min_length=2, max_length=80), location: str = Form("", max_length=120), description: str = Form("", max_length=1000), image: UploadFile = File(...), db: Session = Depends(get_db), farmer: User = Depends(require_roles("farmer"))):
