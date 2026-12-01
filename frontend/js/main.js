@@ -636,3 +636,41 @@ showWorkspace = function(user) {
   }
   if (["expert", "admin"].includes(user.role)) loadExpertRiskQueue();
 };
+
+
+// Load official province/district choices so farm locations stay consistent.
+async function loadRwandaDistrictOptions() {
+  const provinceSelect = $("farmProvince");
+  const districtSelect = $("farmDistrict");
+  if (!provinceSelect || !districtSelect) return;
+  try {
+    const reference = await api("/api/v1/locations/rwanda");
+    const byProvince = new Map(reference.provinces.map((item) => [item.name, item.districts]));
+    const updateDistricts = () => {
+      const districts = byProvince.get(provinceSelect.value) || [];
+      districtSelect.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = districts.length ? "Choose district" : "Choose province first";
+      districtSelect.append(placeholder);
+      for (const name of districts) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        districtSelect.append(option);
+      }
+      districtSelect.disabled = districts.length === 0;
+    };
+    provinceSelect.addEventListener("change", updateDistricts);
+    updateDistricts();
+  } catch (error) {
+    districtSelect.replaceChildren();
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "District list unavailable; refresh the page";
+    districtSelect.append(option);
+    districtSelect.disabled = true;
+    showStatus($("farmStatus"), "Could not load Rwanda location reference data: " + error.message, "error");
+  }
+}
+loadRwandaDistrictOptions();
