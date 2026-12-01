@@ -120,10 +120,10 @@
               <h3>Register a farm</h3>
               <div class="form-row">
                 <div class="field"><label for="farmName">Farm name</label><input id="farmName" name="name" required minlength="2" maxlength="120"></div>
-                <div class="field"><label for="farmProvince">Province</label><select id="farmProvince" name="province" required><option value="">Choose province</option><option>City of Kigali</option><option>Northern</option><option>Southern</option><option>Eastern</option><option>Western</option></select></div>
+                <div class="field"><label for="farmProvince">Province</label><select id="farmProvince" name="province" required><option value="">Choose province</option><option value="City of Kigali">City of Kigali</option><option value="Eastern Province">Eastern Province</option><option value="Northern Province">Northern Province</option><option value="Southern Province">Southern Province</option><option value="Western Province">Western Province</option></select></div>
               </div>
               <div class="form-row">
-                <div class="field"><label for="farmDistrict">District</label><input id="farmDistrict" name="district" required minlength="2" maxlength="80" placeholder="Enter district"></div>
+                <div class="field"><label for="farmDistrict">District</label><select id="farmDistrict" name="district" required disabled><option value="">Choose province first</option></select></div>
                 <div class="field"><label for="farmSector">Sector (optional)</label><input id="farmSector" name="sector" maxlength="80"></div>
               </div>
               <div class="form-row">
