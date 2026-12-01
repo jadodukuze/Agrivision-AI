@@ -162,3 +162,31 @@ def test_harmonizer_rejects_unknown_units():
 
     with pytest.raises(ValueError):
         harmonize_records([], {"area_unit": "hectares"})
+
+
+def test_weather_screening_flags_anomaly_without_claiming_crop_risk():
+    from app.risk_screening import screen_weather_anomalies
+
+    history = [
+        {"rainfall_mm": value, "temperature_c": 22 + (value / 100)}
+        for value in (90, 95, 100, 105, 110, 98)
+    ]
+    result = screen_weather_anomalies(
+        {"rainfall_mm": 180, "temperature_c": 24},
+        history,
+    )
+    assert result["status"] == "screening_complete"
+    assert "rainfall_anomaly" in result["flags"]
+    assert result["risk_level"] == "insufficient_data"
+    assert result["prediction_enabled"] is False
+
+
+def test_weather_screening_requires_minimum_historical_sample():
+    from app.risk_screening import screen_weather_anomalies
+
+    result = screen_weather_anomalies(
+        {"rainfall_mm": 100, "temperature_c": 22},
+        [{"rainfall_mm": 90, "temperature_c": 21}] * 4,
+    )
+    assert result["status"] == "insufficient_data"
+    assert result["metrics"]["rainfall"]["status"] == "insufficient_data"
