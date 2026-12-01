@@ -205,7 +205,7 @@ def test_farmer_can_register_farm_record_observations_and_request_review(client)
         headers=auth(token),
         json={
             "name": "Demo maize farm",
-            "province": "Northern",
+            "province": "Northern Province",
             "district": "Musanze",
             "sector": "Muhoza",
             "activity_type": "crop",
@@ -245,7 +245,7 @@ def test_farmer_cannot_access_another_farm_or_expert_risk_queue(client):
     farm = client.post(
         "/api/v1/farms",
         headers=auth(owner_token),
-        json={"name": "Owner farm", "province": "East", "district": "Rwamagana", "activity_type": "livestock", "production_type": "Dairy cattle"},
+        json={"name": "Owner farm", "province": "Eastern Province", "district": "Rwamagana", "activity_type": "livestock", "production_type": "Dairy cattle"},
     )
     assert farm.status_code == 201
 
@@ -268,7 +268,7 @@ def test_expert_can_review_risk_request_without_creating_ai_score(client):
     farm = client.post(
         "/api/v1/farms",
         headers=auth(farmer_token),
-        json={"name": "Review farm", "province": "South", "district": "Huye", "activity_type": "crop", "production_type": "Beans"},
+        json={"name": "Review farm", "province": "Southern Province", "district": "Huye", "activity_type": "crop", "production_type": "Beans"},
     )
     request = client.post(
         f"/api/v1/farms/{farm.json()['id']}/risk-assessments",
@@ -294,6 +294,40 @@ def test_farm_rejects_invalid_location_coordinates(client):
     response = client.post(
         "/api/v1/farms",
         headers=auth(token),
-        json={"name": "Invalid coordinates", "province": "North", "district": "Musanze", "activity_type": "crop", "production_type": "Potatoes", "latitude": -1.5},
+        json={"name": "Invalid coordinates", "province": "Northern Province", "district": "Musanze", "activity_type": "crop", "production_type": "Potatoes", "latitude": -1.5},
     )
     assert response.status_code == 422
+
+
+def test_rwanda_location_reference_contains_all_official_districts(client):
+    response = client.get("/api/v1/locations/rwanda")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["country"] == "Rwanda"
+    assert len(payload["provinces"]) == 5
+    assert sum(len(item["districts"]) for item in payload["provinces"]) == 30
+    northern = next(item for item in payload["provinces"] if item["name"] == "Northern Province")
+    assert "Musanze" in northern["districts"]
+
+
+def test_farm_must_use_district_from_selected_province(client):
+    token = register_and_login(client)
+    response = client.post(
+        "/api/v1/farms",
+        headers=auth(token),
+        json={"name": "Wrong district mapping", "province": "Northern Province", "district": "Huye", "activity_type": "crop", "production_type": "Maize"},
+    )
+    assert response.status_code == 422
+    assert "district belonging to that province" in response.json()["detail"]
+
+
+def test_farm_accepts_valid_rwanda_province_and_district(client):
+    token = register_and_login(client)
+    response = client.post(
+        "/api/v1/farms",
+        headers=auth(token),
+        json={"name": "Musanze demonstration farm", "province": "Northern Province", "district": "Musanze", "activity_type": "crop", "production_type": "Irish potato"},
+    )
+    assert response.status_code == 201
+    assert response.json()["province"] == "Northern Province"
+    assert response.json()["district"] == "Musanze"
