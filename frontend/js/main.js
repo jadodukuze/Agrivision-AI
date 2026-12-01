@@ -369,3 +369,270 @@ if (staffForm) {
 $("refreshHistory")?.addEventListener("click", loadFarmerCases);
 $("refreshExpertCases")?.addEventListener("click", loadExpertCases);
 verifySession();
+
+
+// Nationwide farm registration and agricultural-risk review UI.
+let selectedFarmId = null;
+
+function formPayload(form, numericFields = []) {
+  const payload = Object.fromEntries(new FormData(form).entries());
+  for (const key of numericFields) {
+    payload[key] = payload[key] === "" || payload[key] === undefined ? null : Number(payload[key]);
+  }
+  for (const key of Object.keys(payload)) {
+    if (payload[key] === "") payload[key] = null;
+  }
+  return payload;
+}
+
+function setSelectedFarm(farm) {
+  selectedFarmId = farm.id;
+  const observationForm = $("observationForm");
+  const riskForm = $("riskRequestForm");
+  if (observationForm) observationForm.hidden = false;
+  if (riskForm) riskForm.hidden = false;
+  const label = $("selectedFarmText");
+  if (label) label.textContent = `Selected farm: ${farm.name} · ${farm.district}, ${farm.province} · ${farm.production_type}`;
+  document.querySelectorAll("[data-farm-select]").forEach((button) => {
+    button.textContent = Number(button.dataset.farmSelect) === selectedFarmId ? "Selected farm" : "Use this farm";
+  });
+}
+
+async function loadFarms() {
+  const target = $("farmList");
+  if (!target || !token()) return;
+  target.replaceChildren(makeTextElement("p", "Loading your farms…", "muted"));
+  try {
+    const farms = await api("/api/v1/farms/mine");
+    target.replaceChildren();
+    if (!farms.length) {
+      target.append(makeTextElement("p", "No farms registered yet. Use the form above to add your first farm.", "muted"));
+      selectedFarmId = null;
+      $("observationForm").hidden = true;
+      $("riskRequestForm").hidden = true;
+      return;
+    }
+    for (const farm of farms) {
+      const card = document.createElement("article");
+      card.className = "case-card";
+      card.append(
+        makeTextElement("h3", farm.name),
+        makeTextElement("p", `${farm.production_type} · ${farm.activity_type} farming`),
+        makeTextElement("p", [farm.village, farm.cell, farm.sector, farm.district, farm.province].filter(Boolean).join(", ")),
+        makeTextElement("p", farm.area_hectares ? `Area: ${farm.area_hectares} hectares` : "Farm area not recorded")
+      );
+      const selectButton = makeTextElement("button", "Use this farm", "secondary-button");
+      selectButton.type = "button";
+      selectButton.dataset.farmSelect = String(farm.id);
+      selectButton.addEventListener("click", () => setSelectedFarm(farm));
+      card.append(selectButton);
+      target.append(card);
+    }
+    const selected = farms.find((farm) => farm.id === selectedFarmId) || farms[0];
+    setSelectedFarm(selected);
+  } catch (error) {
+    target.replaceChildren(makeTextElement("p", error.message, "status--error"));
+  }
+}
+
+const farmForm = $("farmForm");
+if (farmForm) {
+  farmForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!farmForm.reportValidity()) return;
+    const button = farmForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    showStatus($("farmStatus"), "Saving farm details…");
+    try {
+      const payload = formPayload(farmForm, ["area_hectares"]);
+      const farm = await api("/api/v1/farms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      farmForm.reset();
+      showStatus($("farmStatus"), `Farm "${farm.name}" registered successfully.`, "success");
+      selectedFarmId = farm.id;
+      await loadFarms();
+    } catch (error) {
+      showStatus($("farmStatus"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+const observationForm = $("observationForm");
+if (observationForm) {
+  observationForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!selectedFarmId || !observationForm.reportValidity()) return;
+    const button = observationForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    showStatus($("observationStatus"), "Saving observation…");
+    try {
+      const payload = formPayload(observationForm, ["rainfall_mm", "temperature_c", "humidity_percent", "soil_ph", "soil_moisture_percent"]);
+      await api(`/api/v1/farms/${selectedFarmId}/observations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      observationForm.reset();
+      showStatus($("observationStatus"), "Farm observation saved.", "success");
+    } catch (error) {
+      showStatus($("observationStatus"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+const riskRequestForm = $("riskRequestForm");
+if (riskRequestForm) {
+  riskRequestForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!selectedFarmId || !riskRequestForm.reportValidity()) return;
+    const button = riskRequestForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    showStatus($("riskRequestStatus"), "Sending request to the expert review queue…");
+    try {
+      const payload = Object.fromEntries(new FormData(riskRequestForm).entries());
+      const result = await api(`/api/v1/farms/${selectedFarmId}/risk-assessments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      showStatus($("riskRequestStatus"), `Request #${result.id} sent for expert review. No AI prediction score is generated.`, "success");
+      await loadRiskHistory();
+    } catch (error) {
+      showStatus($("riskRequestStatus"), error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+async function loadRiskHistory() {
+  const target = $("riskHistory");
+  if (!target || !token()) return;
+  target.replaceChildren(makeTextElement("p", "Loading risk requests…", "muted"));
+  try {
+    const items = await api("/api/v1/risk-assessments/mine");
+    target.replaceChildren();
+    if (!items.length) {
+      target.append(makeTextElement("p", "You have not requested an agricultural risk assessment yet.", "muted"));
+      return;
+    }
+    for (const item of items) {
+      const card = document.createElement("article");
+      card.className = "case-card";
+      card.append(
+        makeTextElement("h4", `Request #${item.id} · ${item.risk_category.replaceAll("_", " ")}`),
+        makeTextElement("p", `Status: ${item.status.replaceAll("_", " ")}`),
+        makeTextElement("p", item.limitations),
+        makeTextElement("p", `Submitted: ${new Date(item.created_at).toLocaleString()}`)
+      );
+      for (const review of item.reviews || []) {
+        card.append(makeTextElement("p", `Expert risk level: ${review.risk_level}`));
+        card.append(makeTextElement("p", `Findings: ${review.findings}`));
+        if (review.recommended_actions) card.append(makeTextElement("p", `Expert guidance: ${review.recommended_actions}`));
+      }
+      target.append(card);
+    }
+  } catch (error) {
+    target.replaceChildren(makeTextElement("p", error.message, "status--error"));
+  }
+}
+
+async function loadExpertRiskQueue() {
+  const target = $("expertRiskQueue");
+  if (!target || !token()) return;
+  target.replaceChildren(makeTextElement("p", "Loading agricultural risk requests…", "muted"));
+  try {
+    const items = await api("/api/v1/expert/risk-assessments");
+    target.replaceChildren();
+    if (!items.length) {
+      target.append(makeTextElement("p", "There are no agricultural risk requests waiting.", "muted"));
+      return;
+    }
+    for (const item of items) {
+      const card = document.createElement("article");
+      card.className = "case-card";
+      card.append(
+        makeTextElement("h3", `Risk request #${item.id} · ${item.risk_category.replaceAll("_", " ")}`),
+        makeTextElement("p", `Farm record: #${item.farm_id}`),
+        makeTextElement("p", `Status: ${item.status.replaceAll("_", " ")}`),
+        makeTextElement("p", item.limitations)
+      );
+      if (!item.reviews || !item.reviews.length) {
+        const form = document.createElement("form");
+        form.className = "review-form";
+        const levelLabel = makeTextElement("label", "Expert risk level");
+        const level = document.createElement("select");
+        for (const [value, label] of [["insufficient_data","Insufficient data"],["low","Low"],["moderate","Moderate"],["high","High"],["urgent","Urgent"]]) {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          level.append(option);
+        }
+        levelLabel.append(level);
+        const findingsLabel = makeTextElement("label", "Expert findings");
+        const findings = document.createElement("textarea");
+        findings.required = true;
+        findings.minLength = 5;
+        findings.maxLength = 5000;
+        findings.rows = 3;
+        findingsLabel.append(findings);
+        const actionsLabel = makeTextElement("label", "Recommended next steps (optional)");
+        const actions = document.createElement("textarea");
+        actions.maxLength = 3000;
+        actions.rows = 2;
+        actionsLabel.append(actions);
+        const submit = makeTextElement("button", "Save risk review", "submit-button");
+        submit.type = "submit";
+        form.append(levelLabel, findingsLabel, actionsLabel, submit);
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          if (!form.reportValidity()) return;
+          submit.disabled = true;
+          try {
+            await api(`/api/v1/expert/risk-assessments/${item.id}/review`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ risk_level: level.value, findings: findings.value, recommended_actions: actions.value || null }),
+            });
+            await loadExpertRiskQueue();
+          } catch (error) {
+            card.append(makeTextElement("p", error.message, "status--error"));
+            submit.disabled = false;
+          }
+        });
+        card.append(form);
+      } else {
+        for (const review of item.reviews) {
+          card.append(makeTextElement("p", `Expert level: ${review.risk_level}`));
+          card.append(makeTextElement("p", review.findings));
+          if (review.recommended_actions) card.append(makeTextElement("p", review.recommended_actions));
+        }
+      }
+      target.append(card);
+    }
+  } catch (error) {
+    target.replaceChildren(makeTextElement("p", error.message, "status--error"));
+  }
+}
+
+$("refreshFarms")?.addEventListener("click", loadFarms);
+$("refreshRiskHistory")?.addEventListener("click", loadRiskHistory);
+$("refreshRiskQueue")?.addEventListener("click", loadExpertRiskQueue);
+
+// Extend the existing role-based workspace without changing authentication.
+const previousShowWorkspace = showWorkspace;
+showWorkspace = function(user) {
+  previousShowWorkspace(user);
+  if (user.role === "farmer") {
+    loadFarms();
+    loadRiskHistory();
+  }
+  if (["expert", "admin"].includes(user.role)) loadExpertRiskQueue();
+};
