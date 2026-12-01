@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
-from .models import User, CropCase, ExpertReview
+from .models import User, CropCase, ExpertReview, Farm, FarmObservation, RiskAssessment, RiskAssessmentReview
 from .security import create_access_token, decode_access_token, hash_password, verify_password
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -50,6 +50,38 @@ class StaffInput(BaseModel):
     email: str = Field(min_length=5, max_length=190)
     password: str = Field(min_length=10, max_length=128)
     role: str = Field(pattern="^(expert|admin)$")
+
+
+class FarmInput(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    province: str = Field(min_length=2, max_length=80)
+    district: str = Field(min_length=2, max_length=80)
+    sector: Optional[str] = Field(default=None, max_length=80)
+    cell: Optional[str] = Field(default=None, max_length=80)
+    village: Optional[str] = Field(default=None, max_length=80)
+    activity_type: str = Field(pattern="^(crop|livestock|mixed)$")
+    production_type: str = Field(min_length=2, max_length=100)
+    area_hectares: Optional[float] = Field(default=None, gt=0, le=100000)
+    latitude: Optional[float] = Field(default=None, ge=-2.9, le=-1.0)
+    longitude: Optional[float] = Field(default=None, ge=28.8, le=30.9)
+
+class FarmObservationInput(BaseModel):
+    growth_stage: Optional[str] = Field(default=None, max_length=80)
+    rainfall_mm: Optional[float] = Field(default=None, ge=0, le=2000)
+    temperature_c: Optional[float] = Field(default=None, ge=-10, le=60)
+    humidity_percent: Optional[float] = Field(default=None, ge=0, le=100)
+    soil_ph: Optional[float] = Field(default=None, ge=0, le=14)
+    soil_moisture_percent: Optional[float] = Field(default=None, ge=0, le=100)
+    observed_issue: Optional[str] = Field(default=None, max_length=120)
+    notes: Optional[str] = Field(default=None, max_length=3000)
+
+class RiskRequestInput(BaseModel):
+    risk_category: str = Field(pattern="^(drought_water_stress|excess_rainfall_flood|pest_disease|soil_condition|production_yield|livestock_health|general)$")
+
+class RiskReviewInput(BaseModel):
+    risk_level: str = Field(pattern="^(low|moderate|high|urgent|insufficient_data)$")
+    findings: str = Field(min_length=5, max_length=5000)
+    recommended_actions: Optional[str] = Field(default=None, max_length=3000)
 
 class BootstrapAdminInput(BaseModel):
     email: str = Field(min_length=5, max_length=190)
@@ -228,3 +260,112 @@ def review_case(case_id: int, data: ReviewInput, db: Session = Depends(get_db), 
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
 app.mount("/css", StaticFiles(directory=FRONTEND_DIR / "css"), name="frontend-css")
 app.mount("/js", StaticFiles(directory=FRONTEND_DIR / "js"), name="frontend-js")
+
+
+# Nationwide farm and agricultural-risk workflow.
+def farm_view(farm: Farm):
+    return {
+        "id": farm.id, "name": farm.name, "province": farm.province,
+        "district": farm.district, "sector": farm.sector, "cell": farm.cell,
+        "village": farm.village, "activity_type": farm.activity_type,
+        "production_type": farm.production_type, "area_hectares": farm.area_hectares,
+        "latitude": farm.latitude, "longitude": farm.longitude,
+        "created_at": farm.created_at.isoformat(),
+    }
+
+def observation_view(item: FarmObservation):
+    return {
+        "id": item.id, "farm_id": item.farm_id, "recorded_at": item.recorded_at.isoformat(),
+        "growth_stage": item.growth_stage, "rainfall_mm": item.rainfall_mm,
+        "temperature_c": item.temperature_c, "humidity_percent": item.humidity_percent,
+        "soil_ph": item.soil_ph, "soil_moisture_percent": item.soil_moisture_percent,
+        "observed_issue": item.observed_issue, "notes": item.notes, "source": item.source,
+    }
+
+def risk_view(item: RiskAssessment):
+    return {
+        "id": item.id, "farm_id": item.farm_id, "risk_category": item.risk_category,
+        "status": item.status, "model_version": item.model_version,
+        "model_probability": item.model_probability,
+        "geographic_scope": item.geographic_scope, "limitations": item.limitations,
+        "created_at": item.created_at.isoformat(),
+        "reviews": [{
+            "risk_level": review.risk_level, "findings": review.findings,
+            "recommended_actions": review.recommended_actions,
+            "reviewed_at": review.reviewed_at.isoformat(),
+        } for review in item.reviews],
+    }
+
+def owned_farm_or_404(db: Session, farm_id: int, farmer_id: int):
+    farm = db.query(Farm).filter(Farm.id == farm_id, Farm.farmer_id == farmer_id).first()
+    if farm is None:
+        raise HTTPException(status_code=404, detail="Farm not found.")
+    return farm
+
+@app.post("/api/v1/farms", status_code=201, tags=["Farms"])
+def create_farm(data: FarmInput, db: Session = Depends(get_db), farmer: User = Depends(require_roles("farmer"))):
+    if (data.latitude is None) != (data.longitude is None):
+        raise HTTPException(status_code=422, detail="Provide both latitude and longitude, or leave both empty.")
+    farm = Farm(
+        farmer_id=farmer.id, name=data.name.strip(), province=data.province.strip(),
+        district=data.district.strip(), sector=(data.sector or "").strip() or None,
+        cell=(data.cell or "").strip() or None, village=(data.village or "").strip() or None,
+        activity_type=data.activity_type, production_type=data.production_type.strip(),
+        area_hectares=data.area_hectares, latitude=data.latitude, longitude=data.longitude,
+    )
+    db.add(farm); db.commit(); db.refresh(farm)
+    return farm_view(farm)
+
+@app.get("/api/v1/farms/mine", tags=["Farms"])
+def list_my_farms(db: Session = Depends(get_db), farmer: User = Depends(require_roles("farmer"))):
+    farms = db.query(Farm).filter(Farm.farmer_id == farmer.id).order_by(Farm.created_at.desc()).all()
+    return [farm_view(farm) for farm in farms]
+
+@app.post("/api/v1/farms/{farm_id}/observations", status_code=201, tags=["Farm observations"])
+def add_farm_observation(farm_id: int, data: FarmObservationInput, db: Session = Depends(get_db), farmer: User = Depends(require_roles("farmer"))):
+    owned_farm_or_404(db, farm_id, farmer.id)
+    item = FarmObservation(farm_id=farm_id, **data.model_dump(exclude_unset=True))
+    db.add(item); db.commit(); db.refresh(item)
+    return observation_view(item)
+
+@app.get("/api/v1/farms/{farm_id}/observations", tags=["Farm observations"])
+def list_farm_observations(farm_id: int, db: Session = Depends(get_db), farmer: User = Depends(require_roles("farmer"))):
+    owned_farm_or_404(db, farm_id, farmer.id)
+    items = db.query(FarmObservation).filter(FarmObservation.farm_id == farm_id).order_by(FarmObservation.recorded_at.desc()).all()
+    return [observation_view(item) for item in items]
+
+@app.post("/api/v1/farms/{farm_id}/risk-assessments", status_code=201, tags=["Agricultural risk"])
+def request_risk_assessment(farm_id: int, data: RiskRequestInput, db: Session = Depends(get_db), farmer: User = Depends(require_roles("farmer"))):
+    owned_farm_or_404(db, farm_id, farmer.id)
+    item = RiskAssessment(
+        farm_id=farm_id, requested_by_id=farmer.id, risk_category=data.risk_category,
+        status="awaiting_expert_review", model_version=None, model_probability=None,
+        geographic_scope="Rwanda-wide coverage is a project goal; predictive coverage is not yet validated.",
+        limitations="No validated prediction model is active. This is a request for expert review, not an AI prediction.",
+    )
+    db.add(item); db.commit(); db.refresh(item)
+    return risk_view(item)
+
+@app.get("/api/v1/risk-assessments/mine", tags=["Agricultural risk"])
+def list_my_risk_assessments(db: Session = Depends(get_db), farmer: User = Depends(require_roles("farmer"))):
+    items = db.query(RiskAssessment).join(Farm).filter(Farm.farmer_id == farmer.id).order_by(RiskAssessment.created_at.desc()).all()
+    return [risk_view(item) for item in items]
+
+@app.get("/api/v1/expert/risk-assessments", tags=["Agricultural risk review"])
+def expert_risk_queue(db: Session = Depends(get_db), expert: User = Depends(require_roles("expert", "admin"))):
+    items = db.query(RiskAssessment).order_by(RiskAssessment.created_at.desc()).all()
+    return [risk_view(item) for item in items]
+
+@app.post("/api/v1/expert/risk-assessments/{assessment_id}/review", tags=["Agricultural risk review"])
+def review_risk_assessment(assessment_id: int, data: RiskReviewInput, db: Session = Depends(get_db), expert: User = Depends(require_roles("expert", "admin"))):
+    item = db.query(RiskAssessment).filter(RiskAssessment.id == assessment_id).first()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Risk assessment request not found.")
+    review = RiskAssessmentReview(
+        assessment_id=item.id, expert_id=expert.id, risk_level=data.risk_level,
+        findings=data.findings.strip(),
+        recommended_actions=(data.recommended_actions or "").strip() or None,
+    )
+    item.status = "expert_reviewed"
+    db.add(review); db.commit(); db.refresh(item)
+    return risk_view(item)
