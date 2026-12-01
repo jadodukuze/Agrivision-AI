@@ -107,3 +107,24 @@ class RiskAssessmentReview(Base):
     recommended_actions = Column(Text, nullable=True)
     reviewed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     assessment = relationship("RiskAssessment", back_populates="reviews")
+
+
+
+class DataImportBatch(Base):
+    """A provenance-preserving staging batch; records are not training data by default."""
+    __tablename__ = "data_import_batches"
+    id = Column(Integer, primary_key=True, index=True)
+    source_title = Column(String(200), nullable=False)
+    publisher = Column(String(160), nullable=False)
+    source_url = Column(String(500), nullable=False)
+    license_terms = Column(Text, nullable=False)
+    reference_period = Column(String(100), nullable=False)
+    original_filename = Column(String(255), nullable=False)
+    file_format = Column(String(10), nullable=False)
+    file_sha256 = Column(String(64), nullable=False, index=True)
+    headers_json = Column(Text, nullable=False)
+    records_json = Column(Text, nullable=False)
+    row_count = Column(Integer, nullable=False)
+    status = Column(String(20), nullable=False, default="staged")
+    imported_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
