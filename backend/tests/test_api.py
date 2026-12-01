@@ -196,3 +196,104 @@ def test_farmer_cannot_create_staff_account(client):
         },
     )
     assert response.status_code == 403
+
+
+def test_farmer_can_register_farm_record_observations_and_request_review(client):
+    token = register_and_login(client)
+    created = client.post(
+        "/api/v1/farms",
+        headers=auth(token),
+        json={
+            "name": "Demo maize farm",
+            "province": "Northern",
+            "district": "Musanze",
+            "sector": "Muhoza",
+            "activity_type": "crop",
+            "production_type": "Maize",
+            "area_hectares": 1.5,
+        },
+    )
+    assert created.status_code == 201
+    farm_id = created.json()["id"]
+    assert created.json()["district"] == "Musanze"
+
+    observation = client.post(
+        f"/api/v1/farms/{farm_id}/observations",
+        headers=auth(token),
+        json={"growth_stage": "vegetative", "rainfall_mm": 22, "temperature_c": 24, "humidity_percent": 70},
+    )
+    assert observation.status_code == 201
+    assert observation.json()["rainfall_mm"] == 22
+
+    request = client.post(
+        f"/api/v1/farms/{farm_id}/risk-assessments",
+        headers=auth(token),
+        json={"risk_category": "drought_water_stress"},
+    )
+    assert request.status_code == 201
+    assert request.json()["status"] == "awaiting_expert_review"
+    assert request.json()["model_probability"] is None
+    assert "No validated prediction model is active" in request.json()["limitations"]
+
+    history = client.get("/api/v1/risk-assessments/mine", headers=auth(token))
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+
+
+def test_farmer_cannot_access_another_farm_or_expert_risk_queue(client):
+    owner_token = register_and_login(client)
+    farm = client.post(
+        "/api/v1/farms",
+        headers=auth(owner_token),
+        json={"name": "Owner farm", "province": "East", "district": "Rwamagana", "activity_type": "livestock", "production_type": "Dairy cattle"},
+    )
+    assert farm.status_code == 201
+
+    other = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Second Farmer", "email": "second@example.com", "password": "StrongSecondPass123"},
+    )
+    assert other.status_code == 201
+    login = client.post("/api/v1/auth/login", json={"email": "second@example.com", "password": "StrongSecondPass123"})
+    other_token = login.json()["access_token"]
+
+    hidden = client.get(f"/api/v1/farms/{farm.json()['id']}/observations", headers=auth(other_token))
+    expert_queue = client.get("/api/v1/expert/risk-assessments", headers=auth(other_token))
+    assert hidden.status_code == 404
+    assert expert_queue.status_code == 403
+
+
+def test_expert_can_review_risk_request_without_creating_ai_score(client):
+    farmer_token = register_and_login(client)
+    farm = client.post(
+        "/api/v1/farms",
+        headers=auth(farmer_token),
+        json={"name": "Review farm", "province": "South", "district": "Huye", "activity_type": "crop", "production_type": "Beans"},
+    )
+    request = client.post(
+        f"/api/v1/farms/{farm.json()['id']}/risk-assessments",
+        headers=auth(farmer_token),
+        json={"risk_category": "pest_disease"},
+    )
+    expert_id = create_expert()
+    expert_token = create_access_token(expert_id, "expert")
+
+    reviewed = client.post(
+        f"/api/v1/expert/risk-assessments/{request.json()['id']}/review",
+        headers=auth(expert_token),
+        json={"risk_level": "moderate", "findings": "Field inspection and more observations are recommended."},
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["status"] == "expert_reviewed"
+    assert reviewed.json()["model_probability"] is None
+    assert reviewed.json()["reviews"][0]["risk_level"] == "moderate"
+
+
+def test_farm_rejects_invalid_location_coordinates(client):
+    token = register_and_login(client)
+    response = client.post(
+        "/api/v1/farms",
+        headers=auth(token),
+        json={"name": "Invalid coordinates", "province": "North", "district": "Musanze", "activity_type": "crop", "production_type": "Potatoes", "latitude": -1.5},
+    )
+    assert response.status_code == 422
