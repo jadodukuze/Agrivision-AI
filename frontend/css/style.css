@@ -65,3 +65,11 @@ footer { padding: 1.5rem 9%; text-align: center; color: #607166; background: whi
 }
 
 .case-image { display: block; width: min(100%, 520px); max-height: 340px; object-fit: contain; margin: 1rem 0; border: 1px solid #e2ece2; border-radius: .75rem; background: #f6faf5; }
+
+.farm-tools { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid #d7e5d8; }
+.farm-tools > h2 { margin-bottom: .5rem; }
+.farm-tools .panel { margin-top: 1rem; }
+.farm-tools .history-panel { margin: 1.5rem 0; }
+.farm-tools .case-card { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; }
+.farm-tools .case-card .secondary-button { margin-top: .5rem; }
+#expertRiskQueue { margin-top: 1rem; }
