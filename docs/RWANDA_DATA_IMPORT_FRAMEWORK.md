@@ -82,3 +82,20 @@ data for production, confirm the current authoritative version and permissions
 with the responsible national data steward. The Rwanda geodata portal warns
 that its boundary dataset is maintained over time and that RLA should confirm
 the latest version and transfer permissions.
+
+
+## Phase 3: weather anomaly screening foundation
+
+The codebase includes a conservative statistical screening helper in
+`backend/app/risk_screening.py`. It compares a current rainfall/temperature
+observation with at least five supplied historical observations and flags
+values at least two sample standard deviations from that baseline.
+
+This is **not an AI model and does not produce a crop-risk level or probability**.
+It reports statistical anomalies only. Historical observations must be
+comparable by location, season, and measurement period; users must not compare
+unrelated farms or seasons. The helper explicitly leaves `risk_level` as
+`insufficient_data` and sets `prediction_enabled` to false. The next model
+stage requires licensed representative historical data, verified crop/season
+labels, agronomist-approved features, train/validation/test separation, and
+documented evaluation across districts and seasons.
