@@ -53,3 +53,32 @@ The Data Sharing Platform describes national Seasonal Agricultural Survey datase
 - It does not make nationwide prediction claims.
 
 The next stage is a documented harmonization layer with source-specific mapping profiles, unit normalization, geographic validation, missing-value handling, quality reports, and expert sign-off. Model training must remain disabled until representative licensed data and reliable labels are available.
+
+
+## Harmonization preview (Phase 2)
+
+An administrator can preview standardized values for a staged batch using
+`POST /api/v1/admin/data-imports/{batch_id}/harmonize-preview`.
+
+Required explicit source columns: `district_column` and `crop_column`.
+Optional mappings: `season_column`, `area_column`, `rainfall_column`,
+and `temperature_column`. If a measurement column is selected, its source
+unit must also be selected:
+
+- Area: `ha` or `acre` (output hectares).
+- Rainfall: `mm` or `cm` (output millimetres).
+- Temperature: `c` or `f` (output Celsius).
+
+The first version recognizes the 30 districts already listed in the repository's
+Rwanda administrative reference and a conservative list of crop aliases. It
+derives province from the district reference. It does not validate sector/cell/
+village names because a verified, current hierarchy has not yet been added.
+Unknown districts/crops and invalid numeric values are flagged for review, not
+guessed. Season labels are preserved as supplied and are never inferred.
+
+This endpoint is preview-only: it does not change the staged batch, publish
+harmonized data, or enable AI training. Before using administrative boundary
+data for production, confirm the current authoritative version and permissions
+with the responsible national data steward. The Rwanda geodata portal warns
+that its boundary dataset is maintained over time and that RLA should confirm
+the latest version and transfer permissions.
