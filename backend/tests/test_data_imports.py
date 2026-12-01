@@ -1,6 +1,21 @@
-from test_api import client, register_and_login, auth, TestingSessionLocal
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.database import Base
+from app.main import app
 from app.models import User
 from app.security import create_access_token, hash_password
+from test_api import test_engine, TestingSessionLocal, register_and_login, auth
+
+
+@pytest.fixture()
+def client():
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 def _import_admin_token():
@@ -8,7 +23,7 @@ def _import_admin_token():
     try:
         admin = User(
             full_name="Import Test Admin",
-            email="import-admin@example.com",
+            email=f"import-admin-{uuid.uuid4().hex[:10]}@example.com",
             password_hash=hash_password("StrongImportPass123"),
             role="admin",
         )
