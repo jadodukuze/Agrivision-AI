@@ -51,7 +51,7 @@ def test_data_import_requires_admin(client):
         "/api/v1/admin/data-imports/preview",
         headers=auth(token),
         data=_import_form_data(),
-        files={"file": ("sample.csv", b"district,crop\\nMusanze,Maize\\n", "text/csv")},
+        files={"file": ("sample.csv", b"district,crop\nMusanze,Maize\n", "text/csv")},
     )
     assert response.status_code == 403
 
@@ -62,7 +62,7 @@ def test_admin_can_preview_csv_without_saving(client):
         "/api/v1/admin/data-imports/preview",
         headers=auth(token),
         data=_import_form_data(),
-        files={"file": ("sample.csv", b"District,Crop\\nMusanze,Maize\\nHuye,Beans\\n", "text/csv")},
+        files={"file": ("sample.csv", b"District,Crop\nMusanze,Maize\nHuye,Beans\n", "text/csv")},
     )
     assert response.status_code == 200
     body = response.json()
@@ -98,7 +98,7 @@ def test_import_rejects_direct_personal_information_columns(client):
         "/api/v1/admin/data-imports/preview",
         headers=auth(token),
         data=_import_form_data(),
-        files={"file": ("sample.csv", b"district,farmer_name\\nMusanze,Example Person\\n", "text/csv")},
+        files={"file": ("sample.csv", b"district,farmer_name\nMusanze,Example Person\n", "text/csv")},
     )
     assert response.status_code == 422
     assert "personal-information" in response.json()["detail"]
@@ -110,6 +110,6 @@ def test_import_rejects_duplicate_normalized_csv_headers(client):
         "/api/v1/admin/data-imports/preview",
         headers=auth(token),
         data=_import_form_data(),
-        files={"file": ("sample.csv", b"District,district\\nMusanze,Musanze\\n", "text/csv")},
+        files={"file": ("sample.csv", b"District,district\nMusanze,Musanze\n", "text/csv")},
     )
     assert response.status_code == 422
