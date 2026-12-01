@@ -1,0 +1,64 @@
+{
+  "country": "Rwanda",
+  "source": "Government of Rwanda Local Government directory",
+  "source_url": "https://www.gov.rw/government/directory/local-government",
+  "administrative_level": "province_and_district",
+  "note": "This reference contains the five province-level areas and 30 districts. Sector, cell, and village names are not included; do not invent them.",
+  "provinces": [
+    {
+      "name": "City of Kigali",
+      "districts": [
+        "Gasabo",
+        "Kicukiro",
+        "Nyarugenge"
+      ]
+    },
+    {
+      "name": "Eastern Province",
+      "districts": [
+        "Bugesera",
+        "Gatsibo",
+        "Kayonza",
+        "Kirehe",
+        "Ngoma",
+        "Nyagatare",
+        "Rwamagana"
+      ]
+    },
+    {
+      "name": "Northern Province",
+      "districts": [
+        "Burera",
+        "Gakenke",
+        "Gicumbi",
+        "Musanze",
+        "Rulindo"
+      ]
+    },
+    {
+      "name": "Southern Province",
+      "districts": [
+        "Gisagara",
+        "Huye",
+        "Kamonyi",
+        "Muhanga",
+        "Nyamagabe",
+        "Nyanza",
+        "Nyaruguru",
+        "Ruhango"
+      ]
+    },
+    {
+      "name": "Western Province",
+      "districts": [
+        "Karongi",
+        "Ngororero",
+        "Nyabihu",
+        "Nyamasheke",
+        "Rubavu",
+        "Rusizi",
+        "Rutsiro"
+      ]
+    }
+  ]
+}
